@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Neon provides an unpooled/direct URL for migrations & `prisma db push`.
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  locale       String      @default("th")
+  createdAt    DateTime    @default(now())
+
+  ownedWorkspaces Workspace[]   @relation("WorkspaceOwner")
+  memberships     Membership[]
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  plan      String   @default("STARTER") // STARTER | GROWTH | PRO
+  createdAt DateTime @default(now())
+
+  owner       User         @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  memberships Membership[]
+  businesses  Business[]
+  leads       Lead[]
+}
+
+model Membership {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        String   @default("OWNER") // OWNER | ADMIN | MEMBER
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+model Business {
+  id          String   @id @default(cuid())
+  workspaceId String
+  companyName String
+  website     String?
+  industry    String?
+  description String?
+  analysis    String?  // AI business analysis JSON
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  icps      Icp[]
+}
+
+model Icp {
+  id             String   @id @default(cuid())
+  businessId     String
+  summary        String
+  industries     String   // JSON array
+  companySizes   String   // JSON array
+  painPoints     String   // JSON array
+  decisionMakers String   // JSON array
+  createdAt      DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model Lead {
+  id          String   @id @default(cuid())
+  workspaceId String
+  companyName String
+  website     String?
+  industry    String?
+  location    String?
+  score       Int      @default(0)
+  scoreReason String?
+  status      String   @default("NEW") // NEW CONTACTED REPLIED QUALIFIED PROPOSAL_SENT NEGOTIATION WON LOST
+  dealValue   Int      @default(0) // THB
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contacts  Contact[]
+  messages  OutreachMessage[]
+  activities Activity[]
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  leadId      String
+  name        String
+  title       String?
+  email       String?
+  linkedinUrl String?
+  createdAt   DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+model OutreachMessage {
+  id          String    @id @default(cuid())
+  leadId      String
+  type        String    // COLD_EMAIL | LINKEDIN | SALES | FOLLOW_UP
+  channel     String    @default("EMAIL") // EMAIL | LINKEDIN
+  subject     String?
+  content     String
+  status       String    @default("DRAFT") // DRAFT | SENT | DELIVERED | OPENED | BOUNCED | FAILED
+  toEmail      String?   // recipient the message was sent to
+  providerId   String?   // Brevo messageId (or "simulated")
+  failReason   String?   // populated when status = FAILED
+  bounceReason String?   // populated when status = BOUNCED (from webhook)
+  openCount    Int       @default(0)
+  sentAt       DateTime?
+  deliveredAt  DateTime?
+  openedAt     DateTime? // first open, reported by Brevo webhook
+  createdAt    DateTime  @default(now())
+
+  @@index([providerId])
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  leadId    String
+  type      String   // STATUS_CHANGE | NOTE | OUTREACH | FOLLOW_UP
+  notes     String?
+  createdAt DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
